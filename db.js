@@ -1,5 +1,5 @@
-// 本机存储：优先用 IndexedDB（空间大、稳定），不可用时退回 localStorage。
-const DB_NAME = 'youyu';
+// 有余 v4 · 本机存储（资料库名字 youyu4，跟有途分开）：优先用 IndexedDB（空间大、稳定），不可用时退回 localStorage。
+const DB_NAME = 'youyu4';
 const STORE = 'kv';
 let dbp = null;
 
@@ -29,7 +29,7 @@ function tx(mode, fn) {
 
 const reqP = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
 
-const LS = 'youyu:';
+const LS = 'youyu4:';
 const fallback = {
   async get(k) { try { const v = localStorage.getItem(LS + k); return v == null ? undefined : JSON.parse(v); } catch (e) { return undefined; } },
   async set(k, v) { localStorage.setItem(LS + k, JSON.stringify(v)); },
@@ -71,4 +71,9 @@ export const db = {
     return tx('readwrite', s => { s.clear(); });
   },
   get usingFallback() { return useFallback; },
+  // 换成 v4 时清掉 v3 的旧资料（v3 用的是 youyu 这个名字；有途用的是别的名字，不会动到）
+  async dropOld() {
+    try { if ('indexedDB' in window) indexedDB.deleteDatabase('youyu'); } catch (e) { }
+    try { Object.keys(localStorage).filter(k => k.startsWith('youyu:')).forEach(k => localStorage.removeItem(k)); } catch (e) { }
+  },
 };

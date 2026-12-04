@@ -1,15 +1,22 @@
 // 有余 · 离线缓存（省电版）
 // 只有 VERSION 改变时才会下载新文件；平时打开完全用手机里的，不在后台重复下载。
-const VERSION = 'youyu-v3.0.0';
+// 新版本下载好后先等着，书架最上面出现「有新版本，点一下更新」，点了才换。
+const VERSION = 'youyu-v4.0.0';
 const FONT_CACHE = 'youyu-fonts';
 const APP_FILES = [
-  './', './index.html', './manifest.webmanifest', './app.css', './app.js', './db.js', './art.js',
+  './', './index.html', './manifest.webmanifest', './app.css', './app.js', './db.js', './art.js', './jar.webp',
   './apple-touch-icon.png', './icon-192.png',
 ];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(VERSION).then(c => c.addAll(APP_FILES)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(APP_FILES)).then(async () => {
+    // 第一次安装、或者从 v3 换成 v4（v3 没有更新提示）就直接启用；之后的小更新等用户点
+    const keys = await caches.keys();
+    if (!self.registration.active || keys.some(k => /^youyu-v[123]\./.test(k))) await self.skipWaiting();
+  }));
 });
+
+self.addEventListener('message', e => { if (e.data === 'skip') self.skipWaiting(); });
 
 self.addEventListener('activate', e => {
   // 旧版本的文件全部删掉，只留现在这一版和字体
