@@ -2,7 +2,7 @@
 import { ART } from './art.js';
 import { db } from './db.js';
 
-const VERSION = '4.0.0';
+const VERSION = '4.0.1';
 const SCHEMA = 4;
 
 /* =====================================================================
@@ -250,8 +250,11 @@ const fTa = (name, label, value = '', attrs = '') => `<label class="field"><span
 const fSeg = (name, label, opts, value) => `<div class="field">${label ? `<span>${label}</span>` : ''}<input type="hidden" name="${name}" value="${esc(value)}"><div class="seg">${opts.map(([v, t]) => `<button type="button" class="${String(v) === String(value) ? 'on' : ''}" data-a="segv" data-n="${name}" data-v="${esc(v)}">${t}</button>`).join('')}</div></div>`;
 const acts = (ok = '保存', extra = '') => `<div class="acts">${extra}<button class="btn">${ok}</button></div>`;
 const tog = (name, on, label, sub = '') => `<label class="togrow"><span><b>${label}</b>${sub ? `<small>${sub}</small>` : ''}</span><input type="checkbox" name="${name}" ${on ? 'checked' : ''}><i class="tg"></i></label>`;
+const MINIFISH = 'M2 10C5 3 15 1 22 7l6-5c-1 4-1 12 0 16l-6-5C15 19 5 17 2 10z';
 function stamp(text, size = 46, rot = -10) {
-  return `<span class="stamp" style="--s:${size}px;transform:rotate(${rot}deg)"><b>${esc(text)}</b></span>`;
+  if (size < 30) return `<span class="stamp" style="--s:${size}px;transform:rotate(${rot}deg)"><b>${esc(text)}</b></span>`;
+  const t = String(text || '').slice(0, 3), fs = t.length <= 2 ? 20 : 15;
+  return `<svg class="vstamp" width="${size}" height="${size}" viewBox="0 0 80 80" role="img" aria-label="${esc(t)}" style="transform:rotate(${rot}deg)"><g style="fill:var(--a1)"><g filter="url(#yyr)"><circle cx="40" cy="40" r="35" stroke-width="3.4" style="fill:var(--s1);stroke:var(--a1)"/><circle cx="40" cy="40" r="28.5" fill="none" stroke-width="1.4" stroke-dasharray="3 3" style="stroke:var(--a1)"/></g><path d="${MINIFISH}" transform="translate(26 9) scale(.95)"/><text x="40" y="${t.length <= 2 ? 50 : 48}" text-anchor="middle" font-size="${fs}" style="font-family:var(--xw)">${esc(t)}</text><circle cx="16" cy="56" r="1.6"/><circle cx="64" cy="56" r="1.6"/></g></svg>`;
 }
 const MB = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(0, Math.round(n / 1024)) + ' KB';
 /* =====================================================================
@@ -434,7 +437,7 @@ async function crossWeekHas(ym) { const mon = mondayOf(`${ym}-01`); if (mon.slic
 async function openMonth(ym, cover, reuse) {
   if (bookOf(ym)) { go('#/m/' + ym); return; }
   const prev = prevBook(ym);
-  const b = { id: newId(), ym, cover, created: today(), pages: [], habits: [], free: [], goals: [], favs: [], fl: {} };
+  const b = { id: newId(), ym, cover, created: today(), pages: [], habits: [], free: [], goals: [], favs: [] };
   const addDay = ym === nowYM() ? today() : ym < nowYM() ? today() : `${ym}-01`;
   if (prev && reuse) {
     if (reuse.pages) b.pages = prev.pages.slice();
@@ -481,10 +484,10 @@ async function yearGoalSheet(y = curYear()) {
 const PAGE_NAME = { weight: '体重', money: '财务', habit: '习惯打卡', goal: '本月目标 · 最爱', week: '周计划' };
 const PAGE_DESC = { weight: '上面曲线，下面小体重秤月历', money: '收入支出同一页', habit: '这个月做了几次 · 没做是摸鱼', goal: '这个月想做到的事 + 最好吃、最好看', week: '跨月那一周，两本显示同一份' };
 const PAGE_STK = { weight: 'gym', money: 'wallet', habit: 'star', goal: 'flag', week: 'calendar' };
-const AUTO = [['sum', '月总结'], ['mood', '心情'], ['drink', '饮品'], ['eat', '吃的'], ['sleep', '睡眠'], ['flow', '总结本']];
+const AUTO = [['sum', '月总结'], ['mood', '心情'], ['drink', '饮品'], ['eat', '吃的'], ['sleep', '睡眠']];
 function monthTabs(b, cur) {
   const t = [['cal', '月历', 1], ...b.pages.map(p => [p, PAGE_NAME[p].split(' ')[0], 1]), ...AUTO.map(([k, n]) => [k, n, 2])];
-  return `<div class="tabs mt">${t.map(([k, n, kind]) => `<button class="${k === cur ? 'on' : ''} ${kind === 2 ? 'auto' : ''}" data-a="go" data-to="#/m/${b.ym}/${k}">${n}${kind === 2 && k !== 'flow' ? '<i>自动</i>' : ''}</button>`).join('')}<button class="addtab" data-a="addpage" data-ym="${b.ym}" aria-label="加一页">${ic('plus', 16)}</button></div>`;
+  return `<div class="tabs mt">${t.map(([k, n, kind]) => `<button class="${k === cur ? 'on' : ''} ${kind === 2 ? 'auto' : ''}" data-a="go" data-to="#/m/${b.ym}/${k}">${n}${kind === 2 ? '<i>自动</i>' : ''}</button>`).join('')}<button class="addtab" data-a="addpage" data-ym="${b.ym}" aria-label="加一页">${ic('plus', 16)}</button></div>`;
 }
 function monthHead(b) {
   return `<div class="bar"><button class="ib" data-a="go" data-to="#/" aria-label="回书架">${ic('back', 22)}</button><span class="ttl2"></span>${moreBtn('monthmenu', `data-ym="${b.ym}"`)}</div>
@@ -493,13 +496,14 @@ function monthHead(b) {
 async function viewMonth(ym, tab = 'cal') {
   const b = bookOf(ym);
   if (!b) { go('#/'); return ''; }
-  const V = { cal: viewCal, weight: viewWeight, money: viewMoney, habit: viewHabit, goal: viewGoal, week: viewWeekPlan, sum: viewSum, mood: viewMoodGrid, drink: viewDrinkGal, eat: viewEatGal, sleep: viewSleep, flow: viewFlow };
+  const V = { cal: viewCal, weight: viewWeight, money: viewMoney, habit: viewHabit, goal: viewGoal, week: viewWeekPlan, sum: viewSum, mood: viewMoodGrid, drink: viewDrinkGal, eat: viewEatGal, sleep: viewSleep };
   const fn = V[tab] || viewCal;
   return monthHead(b) + monthTabs(b, tab) + await fn(b);
 }
 
 /* ---------- 月历 ---------- */
 function cellContent(d, r, ext) {
+  if (ext.bd) return `<span class="cbd b">${stk(ext.bd.k, 30)}<i class="cbdn">${esc(ext.bd.n.slice(0, 4))}</i></span>`;
   const t = r.line || r.pin || ext.text;
   const pin = r.pin && !r.line ? '📌' : '';
   if (t) return `<span class="ctext">${pin}${esc(t.slice(0, 6))}</span>`;
@@ -515,7 +519,7 @@ async function monthExtras(ym) {
   const put = (d, k, t) => { const o = out[d] ||= { stk: [], text: '' }; o.stk.push(k); if (t && !o.text) o.text = t; };
   for (const p of (S.snail || {}).pages || []) {
     const d = await getSP(p.id);
-    if (p.type === 'bday') for (const x of d.items || []) { if (String(x.md).slice(0, 2) === ym.slice(5) && (!x.y || x.y === ym.slice(0, 4))) put(`${ym.slice(0, 4)}-${x.md}`, x.kind === '生日' ? 'birthday' : 'heart', x.name + (x.kind === '生日' ? '生日' : '')); }
+    if (p.type === 'bday') for (const x of d.items || []) { if (String(x.md).slice(0, 2) === ym.slice(5) && (!x.y || x.y === ym.slice(0, 4))) { const dd = `${ym.slice(0, 4)}-${x.md}`; put(dd, x.kind === '生日' ? 'birthday' : 'heart', ''); out[dd].bd ||= { k: x.kind === '生日' ? 'birthday' : 'heart', n: x.name }; } }
     if (p.type === 'read' || p.type === 'movie') for (const x of d.items || []) if (x.st === 'done' && x.end && x.end.startsWith(ym)) put(x.end, p.type === 'read' ? 'book' : 'ticket', '');
   }
   return out;
@@ -585,7 +589,7 @@ function freeList(scope) {
   const [kind, ym, pg] = scope.split(':');
   const b = bookOf(ym); if (!b) return null;
   if (kind === 'cal') return b.free ||= [];
-  b.fl ||= {}; return b.fl[pg] ||= [];
+  return null;
 }
 function stickerDrawer(onPick, title = '贴纸抽屉') {
   const cats = [...ART.cats.map(c => c[0]), '心情', '天气', '稀有'];
@@ -665,11 +669,10 @@ async function viewDay(d) {
   const prev = addDays(d, -1), next = addDays(d, 1);
   const canPrev = ymOf(prev) === ym, canNext = ymOf(next) === ym && next <= today();
   const nav = `<div class="dnav"><button class="ib sm" data-a="go" data-to="#/d/${prev}" ${canPrev ? '' : 'disabled'} aria-label="前一天">${ic('back', 18)}</button><div><span class="muted small">${ymY(ym)} · ${ymM(ym)} 月本</span><b class="xw">${hl(`${ymM(ym)} 月 ${pd(d).getDate()} 日`)}</b><span class="muted"> 周${wkOf(d)}</span></div><button class="ib sm" data-a="go" data-to="#/d/${next}" ${canNext ? '' : 'disabled'} aria-label="后一天">${ic('next', 18)}</button></div>`;
-  const conf = `<svg class="dconf" width="150" height="40" viewBox="0 0 150 40" aria-hidden="true">${[[6, 20, '#ffcf4a', 20], [26, 6, '#ff8fa0', -30], [52, 14, '#9fc6f0', 40], [80, 4, '#9fd8a0', 10], [104, 16, '#ffcf4a', -20], [128, 6, '#c9b8f0', 30], [142, 24, '#ff8fa0', 0]].map(([x, y, c, r]) => `<rect x="${x}" y="${y}" width="9" height="4" rx="1.5" fill="${c}" transform="rotate(${r} ${x} ${y})"/>`).join('')}</svg>`;
-  const doneSt = r.done ? `<button class="dstamp" data-a="dbtn" data-k="done" data-d="${d}">${conf}${stamp(r.done.w, 76, -14)}${yu('excited', 46)}${r.done.n ? `<small class="dsn">${esc(r.done.n)}</small>` : ''}</button>` : '';
+  const doneSt = r.done ? doneCard(d, r) : '';
   const blk = (k, inner, right = '') => `<div class="card dblk"><div class="dbh"><span>${stk(BTN[k][1], 26)}<b>${BTN[k][0]}</b></span><button class="linkbtn" data-a="dbtn" data-k="${k}" data-d="${d}">${right || '改'}</button></div>${inner}</div>`;
   const parts = [];
-  if ((r.mood || []).length || (r.wx || []).length) parts.push(blk('mood', `<div class="mwrow">${(r.mood || []).map((m, i) => `<span class="mwi">${moodSvg(m, 50)}<small>${NUM3[i]} ${ART.mood[m][1]}</small></span>`).join('')}${(r.wx || []).map((w, i) => `<span class="mwi">${wxSvg(w, 50)}<small>${NUM3[i]} ${ART.wx[w][0]}</small></span>`).join('')}</div>`));
+  if ((r.mood || []).length || (r.wx || []).length) parts.push(mwCards(d, r));
   if ((r.eat || []).length) parts.push(blk('eat', `<div class="stkline">${r.eat.map(x => `<span class="sti">${stk(x.k, 44)}<small>${esc(x.n || '')}</small></span>`).join('')}</div>`));
   if ((r.drink || []).length) parts.push(blk('drink', `<div class="stkline">${r.drink.map(x => `<span class="sti">${stk(x.k, 44)}<small>${esc(x.n || '')}</small></span>`).join('')}</div>`));
   if ((r.money || []).length) parts.push(blk('money', r.money.map(m => swRow(`<button class="mrow" data-a="money" data-d="${d}" data-id="${m.id}">${stk(catK(m.kind, m.c), 30)}<span>${esc(m.note || m.c)}${m.rec ? '<small>每个月都有</small>' : ''}</span><b class="n ${m.kind === 'in' ? 'inc' : ''}">${m.kind === 'in' ? '+' : ''}${fm(m.amt)}</b></button>`, `data-a="moneydel" data-d="${d}" data-id="${m.id}"`)).join(''), '记一笔'));
@@ -680,11 +683,33 @@ async function viewDay(d) {
   if (r.w != null) parts.push(blk('weight', `<b class="xw big">${fmt2(r.w)}<small> kg</small></b>`));
   if (r.sleep) parts.push(blk('sleep', `<span class="xw" style="font-size:22px">${esc(r.sleep.a || '—')} → ${esc(r.sleep.b || '—')}</span>${sleepLen(r.sleep) ? `<span class="muted"> · ${sleepLen(r.sleep)}</span>` : ''}${earlySleep(r.sleep) ? ' <span class="tag">早睡</span>' : ''}`));
   if (r.did) parts.push(blk('did', `<p class="dtext">${esc(r.did)}</p>`));
-  const btns = S.meta.btns.filter(k => !S.meta.hide.includes(k)).map(k => `<button class="dbtn" data-a="dbtn" data-k="${k}" data-d="${d}">${stk(BTN[k][1], 40)}<small>${BTN[k][0]}</small></button>`).join('');
+  const btns = S.meta.btns.filter(k => !S.meta.hide.includes(k) && !used(k, r)).map(k => `<button class="dbtn" data-a="dbtn" data-k="${k}" data-d="${d}">${stk(BTN[k][1], 40)}<small>${BTN[k][0]}</small></button>`).join('');
   return `${bar('', '', `#/m/${ym}`)}${nav}<div class="wrap dwrap">${doneSt}
 ${r.pin ? `<div class="pinnote">${stk('pin', 24)}<span class="muted">月历上写的：</span><b>${esc(r.pin)}</b></div>` : ''}
 ${parts.join('') || emptyNote('今天还没记，按下面的按钮记一点就好', 'calm')}
-<div class="h2">记点什么</div><div class="dbtns">${btns}</div></div>`;
+${btns ? `<div class="h2">记点什么</div><div class="dbtns">${btns}</div>` : ''}</div>`;
+}
+// 用过的按钮就不见（要改按上面那一块的「改」）
+function used(k, r) {
+  if (k === 'mood') return !!((r.mood || []).length || (r.wx || []).length);
+  if (k === 'habit') return Object.keys(r.hab || {}).length > 0;
+  if (k === 'weight') return r.w != null;
+  if (k === 'line' || k === 'did' || k === 'photo' || k === 'sleep' || k === 'done') return !!r[k];
+  return !!(r[k] || []).length;
+}
+// 完成章卡片：最上面一张，小三角旗 + 小彩纸，字在左，章在右
+const CONF = [[8, 18, '#ffcf4a', 20], [34, 8, '#ff8fa0', -30], [62, 26, '#9fc6f0', 40], [110, 6, '#9fd8a0', 10], [150, 22, '#c9b8f0', -20], [196, 10, '#ffcf4a', 30], [236, 30, '#ff8fa0', 0], [268, 8, '#9fd8a0', -40], [300, 24, '#9fc6f0', 15],
+  [20, 92, '#c9b8f0', 25], [92, 104, '#ffcf4a', -15], [176, 98, '#ff8fa0', 35], [290, 100, '#9fd8a0', -25]];
+function doneCard(d, r) {
+  const conf = `<svg class="dcconf" viewBox="0 0 320 120" preserveAspectRatio="none" aria-hidden="true">${CONF.map(([x, y, c, a]) => `<rect x="${x}" y="${y}" width="10" height="4.5" rx="2" fill="${c}" transform="rotate(${a} ${x} ${y})"/>`).join('')}<circle cx="128" cy="40" r="2.6" fill="#ffcf4a"/><circle cx="250" cy="70" r="2.6" fill="#9fc6f0"/><circle cx="48" cy="60" r="2.4" fill="#ff8fa0"/></svg>`;
+  const top = `<svg class="dcflag" viewBox="0 0 320 34" preserveAspectRatio="none" aria-hidden="true"><path d="M0 4Q160 22 320 4" fill="none" stroke="#c9a98a" stroke-width="1.6"/>${Array.from({ length: 11 }, (_, i) => { const x = 6 + i * 29; const y = 4 + 18 * Math.sin(Math.PI * (x + 6) / 320) * .5; return `<path d="M${x} ${y.toFixed(1)}l18 ${(1.2).toFixed(1)}l-9.5 16z" fill="${['#ff8fa0', '#ffcf4a', '#9fd8c0', '#9fc6f0', '#c9b8f0'][i % 5]}"/>`; }).join('')}</svg>`;
+  return `<button class="card donecard dB" data-a="dbtn" data-k="done" data-d="${d}">${top}${conf}<div class="dcl"><small>完成章 · ${ymM(ymOf(d))} 月 ${pd(d).getDate()} 日</small><b class="xw">${esc(r.done.n || r.done.w)}</b>${r.done.n ? `<span>${esc(r.done.w)}</span>` : ''}</div><div class="dcr">${stamp(r.done.w, 84, -14)}<span class="dcyu">${yu('excited', 50)}</span></div></button>`;
+}
+// 心情、天气：一行两张小卡片
+function mwCards(d, r) {
+  const side = (k, list, svg, name) => list.length ? `<button class="card mwc" data-a="dbtn" data-k="mood" data-d="${d}"><span class="mwh">${k}</span><span class="mwl">${list.map((m, i) => `<span class="mwi">${svg(m, 46)}<small>${list.length > 1 ? NUM3[i] + ' ' : ''}${name(m)}</small></span>`).join('')}</span></button>`
+    : `<button class="card mwc empty2" data-a="dbtn" data-k="mood" data-d="${d}"><span class="mwh">${k}</span><span class="muted small">${ic('plus', 16)}还没记</span></button>`;
+  return `<div class="mwgrid">${side('心情', r.mood || [], moodSvg, m => ART.mood[m][1])}${side('天气', r.wx || [], wxSvg, w => ART.wx[w][0])}</div>`;
 }
 function sleepLen(s) {
   if (!s || !s.a || !s.b) return '';
@@ -786,15 +811,22 @@ async function lastWeightBefore(d) {
 }
 function wChart(pts, ym, goal) {
   if (!pts.length) return '';
-  const n = monthInfo(ym).n, W = 330, H = 120;
-  const vs = pts.map(p => p[1]).concat(goal ? [goal] : []);
-  let lo = Math.min(...vs), hi = Math.max(...vs); if (hi - lo < 1) { hi += .5; lo -= .5; }
-  const X = d => 14 + (pd(d).getDate() - 1) / (n - 1) * (W - 28), Y = v => 12 + (hi - v) / (hi - lo) * (H - 28);
+  const W = 330, H = 110, ws = pts.map(p => p[1]);
+  let lo = Math.min(...ws), hi = Math.max(...ws);
+  if (goal && (goal < lo - 1 || goal > hi + 1)) goal = 0; else if (goal) { lo = Math.min(lo, goal); hi = Math.max(hi, goal); }
+  if (hi - lo < 1) { const m = (hi + lo) / 2; hi = m + .5; lo = m - .5; }
+  const ix = Object.fromEntries(pts.map((p, i) => [p[0], i])), X = d => pts.length < 2 ? W / 2 : 24 + ix[d] / (pts.length - 1) * (W - 48), Y = v => 12 + (hi - v) / (hi - lo) * (H - 28);
   const path = pts.map((p, i) => `${i ? 'L' : 'M'}${X(p[0]).toFixed(1)} ${Y(p[1]).toFixed(1)}`).join('');
   return `<svg class="wchart" viewBox="0 0 ${W} ${H}" aria-label="这个月的体重曲线">${goal ? `<path d="M10 ${Y(goal).toFixed(1)}H${W - 10}" stroke="var(--a5)" stroke-width="1.6" stroke-dasharray="5 5"/><text x="${W - 12}" y="${Y(goal) - 4}" text-anchor="end" font-size="10" fill="var(--a5)">目标 ${fmt2(goal)}</text>` : ''}
 <path d="${path}" fill="none" stroke="var(--a1)" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>${pts.map(p => `<circle cx="${X(p[0]).toFixed(1)}" cy="${Y(p[1]).toFixed(1)}" r="3.2" fill="#fff" stroke="var(--a1)" stroke-width="2"/>`).join('')}</svg>`;
 }
-const miniScale = v => `<svg width="34" height="28" viewBox="0 0 34 28" aria-hidden="true"><rect x="2" y="6" width="30" height="20" rx="6" fill="var(--s2)" stroke="#4a3340" stroke-width="1.6"/><rect x="9" y="9" width="16" height="7" rx="2" fill="#fff" stroke="#4a3340" stroke-width="1.2"/></svg><small class="n">${fmt2(v)}</small>`;
+function scaleSvg(val, delta) {
+  const box = '<rect x="1.5" y="1.5" width="41" height="51" rx="9" fill="#fff" stroke-width="1.5" style="stroke:var(--ink)"/>';
+  if (val == null) return `<svg width="40" height="49" viewBox="0 0 44 54" aria-hidden="true">${box}<path d="M11 13q11-8 22 0M22 9v4" fill="none" stroke-width="1.5" style="stroke:var(--ink)" opacity=".6"/></svg>`;
+  const tri = !delta ? '' : delta > 0 ? '<path d="M18 33h8l-4-6z" fill="#c0503f"/>' : '<path d="M18 27h8l-4 6z" fill="#3f8a63"/>';
+  const dt = delta == null ? '' : `<text x="22" y="45" text-anchor="middle" font-size="8" style="fill:var(--mute);font-family:var(--xw)">${delta === 0 ? '±0' : fmt2(Math.abs(delta))}kg</text>`;
+  return `<svg width="40" height="49" viewBox="0 0 44 54" role="img" aria-label="${fmt2(val)} 公斤">${box}<rect x="5" y="6" width="34" height="17" rx="4" fill="#fff" stroke-width="1.3" style="stroke:var(--ink)"/><text x="22" y="19" text-anchor="middle" font-size="${fmt2(val).length > 5 ? 10 : 11.5}" style="fill:var(--ink);font-family:var(--xw)">${fmt2(val)}</text>${tri}${dt}</svg>`;
+}
 async function viewWeight(b) {
   const pts = await weightPoints(b.ym);
   const goal = S.meta.wGoal, h = S.meta.h;
@@ -810,8 +842,9 @@ async function viewWeight(b) {
     hero = `<div class="whero"><b class="xw">${fmt2(last[1])}<small>kg</small></b><div class="wfacts">${facts.map(f => `<span>${f}</span>`).join('')}</div></div>${wChart(pts, b.ym, goal)}`;
   } else hero = emptyNote('这个月还没记体重', 'calm');
   const { lead } = monthInfo(b.ym); const days = daysOf(b.ym);
-  const map = Object.fromEntries(pts);
-  const cal = `<div class="wkh">${[...WKM].map(w => `<span>${w}</span>`).join('')}</div><div class="wgrid">${'<span></span>'.repeat(lead)}${days.map((d, i) => `<button class="wcell ${d === today() ? 'today' : ''}" data-a="dbtn" data-k="weight" data-d="${d}" ${d > today() ? 'disabled' : ''}>${map[d] != null ? miniScale(map[d]) : `<i class="n">${i + 1}</i>`}</button>`).join('')}</div>`;
+  const map = Object.fromEntries(pts), dl = {};
+  if (pts.length) { const b0 = await lastWeightBefore(pts[0][0]); let pv = b0 ? b0[1] : null; for (const [d, v] of pts) { if (pv != null) dl[d] = Math.round((v - pv) * 100) / 100; pv = v; } }
+  const cal = `<div class="wkh">${[...WKM].map(w => `<span>${w}</span>`).join('')}</div><div class="wgrid">${'<span></span>'.repeat(lead)}${days.map((d, i) => `<button class="wcell ${d === today() ? 'today' : ''}" data-a="dbtn" data-k="weight" data-d="${d}" ${d > today() ? 'disabled' : ''}>${map[d] != null ? scaleSvg(map[d], dl[d] ?? null) : ''}<i class="n">${i + 1}</i></button>`).join('')}</div>`;
   return `<div class="wrap"><div class="card">${hero}<div class="right"><button class="linkbtn" data-a="wset">${ic('target', 16)}身高、目标</button></div></div>
 <div class="card">${cal}</div><button class="btn block" data-a="dbtn" data-k="weight" data-d="${today() <= days[days.length - 1] && today() >= days[0] ? today() : days[0]}">${ic('plus', 18)}记体重</button>${hint('当日页记的体重也会出现在这里，资料只存一份。')}</div>`;
 }
@@ -995,52 +1028,6 @@ async function viewSleep(b) {
 <p class="muted small">绿色是 12 点前睡的晚上。</p></div></div>`;
 }
 
-/* ---------- 总结本「接着写」：每天一段，排满才换页 ---------- */
-async function flowEntries(b) {
-  const days = daysOf(b.ym); const recs = await getDays(days); const ext = await monthExtras(b.ym);
-  const out = [];
-  days.forEach((d, i) => {
-    const r = recs[i]; const e = ext[d];
-    if (!hasRec(r) && !e) return;
-    const lines = [];
-    if (r.line) lines.push(r.line);
-    if (r.did) lines.push(r.did);
-    if (e && e.text) lines.push(e.text);
-    const st = [...(r.mood || []).slice(0, 1).map(m => 'm:' + m), ...(r.drink || []).map(x => x.k), ...(r.eat || []).map(x => x.k)].slice(0, 5);
-    const wx = (r.wx || [])[0];
-    const h = 22 + Math.max(52, lines.reduce((s_, t) => s_ + Math.max(1, Math.ceil(t.length / 16)), 0) * 25 + (st.length ? 40 : 0)) + (r.photo ? 116 : 0);
-    out.push({ d, r, lines, st, wx, h });
-  });
-  return out;
-}
-function flowPages(ents) {
-  const PH = 440; const pages = [[]]; let used = 76;   // 第一页先放月总结
-  for (const e of ents) { if (used + e.h > PH && pages[pages.length - 1].length) { pages.push([]); used = 0; } pages[pages.length - 1].push(e); used += e.h; }
-  return pages;
-}
-async function viewFlow(b) {
-  const ents = await flowEntries(b);
-  const st = await monthStats(b.ym);
-  const pages = flowPages(ents);
-  const total = pages.length;
-  const pg = Math.min(total - 1, Math.max(0, +(S.ui['flow:' + b.ym] || 0)));
-  const cur = pages[pg];
-  await loadImages(cur.map(e => e.r.photo).filter(Boolean));
-  const post = e => `<span class="post"><small>${['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'][pd(e.d).getDay()]}</small><b class="xw">${pad(pd(e.d).getDate())}</b></span>`;
-  const body = (pg === 0 ? `<div class="fsum"><b class="xw">${ymM(b.ym)} 月总结</b><span>记了 ${st.rec} 天 · 花了 RM ${Math.round(st.spend)} · 喝了 ${st.drink} 杯${st.early ? ` · 早睡 ${st.early} 次` : ''}</span></div>` : '') +
-    cur.map(e => `<div class="fent">${post(e)}<div class="fbody">${e.lines.map(t => `<p>${esc(t)}</p>`).join('')}${e.st.length ? `<div class="stkline sm">${e.st.map(k => stk(k, 34)).join('')}</div>` : ''}${e.r.photo && S.img[e.r.photo] ? `<img class="fphoto" src="${S.img[e.r.photo]}" alt="">` : ''}</div>${e.wx != null ? `<span class="fwx">${wxSvg(e.wx, 34)}</span>` : ''}</div>`).join('') || '<p class="muted small">这个月还没有记录</p>';
-  const scope = `fl:${b.ym}:${pg}`;
-  const editing = S.stkEdit && S.stkEdit.scope === scope;
-  return `<div class="wrap"><div class="fpage"><div class="freewrap">${freeLayer(((b.fl || {})[pg]) || [], scope, editing)}<div class="fcontent">${body}</div></div>
-<div class="fnav"><button class="ib sm" data-a="flowpg" data-ym="${b.ym}" data-v="${pg - 1}" ${pg ? '' : 'disabled'} aria-label="上一页">${ic('back', 16)}</button><button class="pgno" data-a="flowjump" data-ym="${b.ym}">— ${pg + 1} / ${total} —</button><button class="ib sm" data-a="flowpg" data-ym="${b.ym}" data-v="${pg + 1}" ${pg < total - 1 ? '' : 'disabled'} aria-label="下一页">${ic('next', 16)}</button></div></div>
-${freeBar(scope, editing, (((b.fl || {})[pg]) || []).length)}${hint('每天一段，排满才换页；一次只画这一页。点页码可以跳到某一天。')}</div>`;
-}
-async function flowJump(ym) {
-  const b = bookOf(ym); const ents = await flowEntries(b);
-  const map = {}; flowPages(ents).forEach((p, i) => p.forEach(e => { map[e.d] = i; }));
-  const { lead } = monthInfo(ym);
-  openSheet('跳到哪一天', `<div class="wkh">${[...WKM].map(w => `<span>${w}</span>`).join('')}</div><div class="mgrid">${'<span></span>'.repeat(lead)}${daysOf(ym).map((d, i) => map[d] != null ? `<button type="button" class="jd" data-a="flowpg" data-ym="${ym}" data-v="${map[d]}">${i + 1}</button>` : `<span class="jd off n">${i + 1}</span>`).join('')}</div>`);
-}
 /* =====================================================================
    年本（自动合成）
    ===================================================================== */
@@ -1453,8 +1440,6 @@ const ACT = {
   wkdone: async el => { const w = await getWeek(el.dataset.w); const it = w.items.find(x => x.id === el.dataset.id); if (it) it.done = !it.done; await saveWeek(el.dataset.w); render(); },
   wkdel: async el => { const w = await getWeek(el.dataset.w); await rmItem(w.items, el.dataset.id); await saveWeek(el.dataset.w); render(); },
   gallist: el => galList(el.dataset.ym, el.dataset.key, el.dataset.k),
-  flowpg: el => { S.ui['flow:' + el.dataset.ym] = +el.dataset.v; S.stkEdit = null; closeSheet(); render(); window.scrollTo(0, 0); },
-  flowjump: el => flowJump(el.dataset.ym),
   // 慢慢本
   snailmenu: () => openSheet('慢慢本', `<div class="menu"><button type="button" class="del" data-a="delsnail">${ic('trash')}删除整本慢慢本</button></div><p class="muted small">要删某一页，进到那一页按右上角 ⋯。</p>`),
   delsnail: () => openSheet('删除整本慢慢本？', `<div class="delwarn">${yu('surprise', 64)}<p>里面的 ${S.snail.pages.length} 页全部删掉，<b class="red">没有撤销</b>。月本不受影响。</p></div><div class="acts"><button type="button" class="btn ghost" data-a="close">先不要</button><button type="button" class="btn danger" data-a="arm" data-do="delsnail">删除</button></div>`),
