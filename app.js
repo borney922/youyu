@@ -2,7 +2,7 @@
 import { ART } from './art.js';
 import { db } from './db.js';
 
-const VERSION = '4.0.1';
+const VERSION = '4.0.2';
 const SCHEMA = 4;
 
 /* =====================================================================
@@ -484,7 +484,7 @@ async function yearGoalSheet(y = curYear()) {
 const PAGE_NAME = { weight: '体重', money: '财务', habit: '习惯打卡', goal: '本月目标 · 最爱', week: '周计划' };
 const PAGE_DESC = { weight: '上面曲线，下面小体重秤月历', money: '收入支出同一页', habit: '这个月做了几次 · 没做是摸鱼', goal: '这个月想做到的事 + 最好吃、最好看', week: '跨月那一周，两本显示同一份' };
 const PAGE_STK = { weight: 'gym', money: 'wallet', habit: 'star', goal: 'flag', week: 'calendar' };
-const AUTO = [['sum', '月总结'], ['mood', '心情'], ['drink', '饮品'], ['eat', '吃的'], ['sleep', '睡眠']];
+const AUTO = [['sum', '月总结'], ['mood', '心情吃喝'], ['sleep', '睡眠']];
 function monthTabs(b, cur) {
   const t = [['cal', '月历', 1], ...b.pages.map(p => [p, PAGE_NAME[p].split(' ')[0], 1]), ...AUTO.map(([k, n]) => [k, n, 2])];
   return `<div class="tabs mt">${t.map(([k, n, kind]) => `<button class="${k === cur ? 'on' : ''} ${kind === 2 ? 'auto' : ''}" data-a="go" data-to="#/m/${b.ym}/${k}">${n}${kind === 2 ? '<i>自动</i>' : ''}</button>`).join('')}<button class="addtab" data-a="addpage" data-ym="${b.ym}" aria-label="加一页">${ic('plus', 16)}</button></div>`;
@@ -496,7 +496,7 @@ function monthHead(b) {
 async function viewMonth(ym, tab = 'cal') {
   const b = bookOf(ym);
   if (!b) { go('#/'); return ''; }
-  const V = { cal: viewCal, weight: viewWeight, money: viewMoney, habit: viewHabit, goal: viewGoal, week: viewWeekPlan, sum: viewSum, mood: viewMoodGrid, drink: viewDrinkGal, eat: viewEatGal, sleep: viewSleep };
+  const V = { cal: viewCal, weight: viewWeight, money: viewMoney, habit: viewHabit, goal: viewGoal, week: viewWeekPlan, sum: viewSum, mood: viewMoodEat, drink: viewMoodEat, eat: viewMoodEat, sleep: viewSleep };
   const fn = V[tab] || viewCal;
   return monthHead(b) + monthTabs(b, tab) + await fn(b);
 }
@@ -992,23 +992,27 @@ async function viewSum(b) {
   if (st.miss) extra.push(`摸鱼 ${st.miss} 次，下个月再说～`);
   return `<div class="wrap"><div class="card"><div class="tiles">${tiles}</div></div>${moods}${favs}${extra.length ? `<div class="card sumx">${stk('run', 40)}<span>${extra.join('　')}</span></div>` : ''}${hint('这页完全自动，从当日页的记录算出来。没有资料的项目不会出现。')}</div>`;
 }
-async function viewMoodGrid(b) {
+// 心情吃喝：上面心情月历，下面喝了什么、吃了什么（没记就不出现）
+function galCount(recs, key) {
+  const c = {}; recs.forEach(r => (r[key] || []).forEach(x => { c[x.k] = (c[x.k] || 0) + 1; }));
+  return Object.entries(c).sort((a, b) => b[1] - a[1]);
+}
+function galCard(ym, key, e) {
+  if (!e.length) return '';
+  const total = e.reduce((s, x) => s + x[1], 0);
+  return `<div class="card"><div class="h3">${key === 'drink' ? '喝了什么' : '吃了什么'} · ${total} ${key === 'drink' ? '杯' : '次'}</div><div class="galgrid">${e.map(([k, n]) => `<button class="galc" data-a="gallist" data-ym="${ym}" data-key="${key}" data-k="${k}">${stk(k, 50)}<b class="xw">×${n}</b></button>`).join('')}</div></div>`;
+}
+async function viewMoodEat(b) {
   const { lead } = monthInfo(b.ym); const days = daysOf(b.ym); const recs = await getDays(days);
-  return `<div class="wrap"><div class="card"><div class="wkh">${[...WKM].map(w => `<span>${w}</span>`).join('')}</div><div class="mgrid">${'<span></span>'.repeat(lead)}${days.map((d, i) => `<span class="mg">${(recs[i].mood || []).length ? moodSvg(recs[i].mood[0], 40) : `<i class="n">${i + 1}</i>`}</span>`).join('')}</div></div>${hint('没记心情的日子只显示淡淡的日期。整年的心情格子在年本里。')}</div>`;
+  const dr = galCount(recs, 'drink'), ea = galCount(recs, 'eat');
+  return `<div class="wrap"><div class="card"><div class="h3">心情格子</div><div class="wkh">${[...WKM].map(w => `<span>${w}</span>`).join('')}</div><div class="mgrid">${'<span></span>'.repeat(lead)}${days.map((d, i) => `<span class="mg">${(recs[i].mood || []).length ? moodSvg(recs[i].mood[0], 40) : `<i class="n">${i + 1}</i>`}</span>`).join('')}</div></div>
+${galCard(b.ym, 'drink', dr)}${galCard(b.ym, 'eat', ea)}${hint(dr.length || ea.length ? '点一个贴纸，就列出几号喝了、吃了什么，照你自己写的字。' : '没记心情的日子只显示淡淡的日期。整年的心情格子在年本里。')}</div>`;
 }
 async function galCounts(ym, key) {
-  const days = daysOf(ym); const recs = await getDays(days); const c = {}; const list = {};
-  days.forEach((d, i) => (recs[i][key] || []).forEach(x => { c[x.k] = (c[x.k] || 0) + 1; (list[x.k] ||= []).push([d, x.n || stkName(x.k)]); }));
-  return { c, list };
+  const days = daysOf(ym); const recs = await getDays(days); const list = {};
+  days.forEach((d, i) => (recs[i][key] || []).forEach(x => { (list[x.k] ||= []).push([d, x.n || stkName(x.k)]); }));
+  return { list };
 }
-async function viewGal(b, key, title) {
-  const { c } = await galCounts(b.ym, key);
-  const e = Object.entries(c).sort((a, b) => b[1] - a[1]);
-  const total = e.reduce((s, x) => s + x[1], 0);
-  return `<div class="wrap"><div class="card"><div class="h3">${title} · ${total} ${key === 'drink' ? '杯' : '次'}</div>${e.length ? `<div class="galgrid">${e.map(([k, n]) => `<button class="galc" data-a="gallist" data-ym="${b.ym}" data-key="${key}" data-k="${k}">${stk(k, 50)}<b class="xw">×${n}</b></button>`).join('')}</div>` : `<p class="muted small">还没有记录</p>`}</div>${hint('点一个贴纸，就列出几号' + (key === 'drink' ? '喝' : '吃') + '了什么，照你自己写的字。')}</div>`;
-}
-const viewDrinkGal = b => viewGal(b, 'drink', '饮品图集');
-const viewEatGal = b => viewGal(b, 'eat', '吃了什么');
 async function galList(ym, key, k) {
   const { list } = await galCounts(ym, key);
   openSheet(key === 'drink' ? '喝了什么' : '吃了什么', `<div class="galhead">${stk(k, 40)}<span class="muted">这个贴纸 · ${(list[k] || []).length} 次</span></div>${(list[k] || []).map(([d, t]) => `<div class="kv"><span class="n">${cmd(d)}</span><span>${esc(t)}</span></div>`).join('')}`);
@@ -1355,7 +1359,7 @@ async function render() {
   finally { idp = 's'; }
   if (tok !== renderSeq || !html) return;
   const app = $('#app');
-  if (sameRoute) patch(app, html); else { app.innerHTML = html; window.scrollTo(0, 0); S.route = h; }
+  if (sameRoute) patch(app, html); else { app.innerHTML = html; window.scrollTo(0, 0); S.route = h; const on = app.querySelector('.tabs.mt button.on'); if (on) on.parentElement.scrollLeft = Math.max(0, on.offsetLeft - 60); }
   releaseImages();
 }
 

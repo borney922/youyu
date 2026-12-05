@@ -1,7 +1,7 @@
 // 有余 · 离线缓存（省电版）
 // 只有 VERSION 改变时才会下载新文件；平时打开完全用手机里的，不在后台重复下载。
 // 新版本下载好后先等着，书架最上面出现「有新版本，点一下更新」，点了才换。
-const VERSION = 'youyu-v4.0.1';
+const VERSION = 'youyu-v4.0.2';
 const FONT_CACHE = 'youyu-fonts';
 const APP_FILES = [
   './', './index.html', './manifest.webmanifest', './app.css', './app.js', './db.js', './art.js', './jar.webp',
